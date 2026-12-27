@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RehabBridge（仮称）| リハ現場の課題 × 企業技術 マッチングPaaS</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="mode-hospital">
+  <!-- シンプルな上部グローバルヘッダー（誰向けの画面かを最優先で明示） -->
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" width="28" height="28" fill="none">
+            <circle cx="16" cy="16" r="14" stroke="currentColor" stroke-width="2.2" stroke-opacity="0.28" />
+            <circle cx="16" cy="16" r="8" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="2" />
+            <circle cx="16" cy="16" r="3.5" fill="#F97316" />
+          </svg>
+        </div>
+        <div>
+          <div class="brand-name">RehabBridge</div>
+          <div class="brand-sub">リハ現場の課題 × 企業技術マッチング</div>
+        </div>
+      </div>
+
+      <!-- 誰向けの画面か一目でわかるメイン切替スイッチ -->
+      <div class="persona-switch" role="tablist" aria-label="利用者モード切替">
+        <button class="persona-btn active" data-persona="hospital" role="tab">
+          <span class="p-icon">🏥</span>
+          <span>医療・リハ現場の方</span>
+          <span class="p-badge hidden" id="headerOfferBadge">0</span>
+        </button>
+        <button class="persona-btn" data-persona="company" role="tab">
+          <span class="p-icon">🏢</span>
+          <span>企業の方（課題検索・PoC）</span>
+        </button>
+      </div>
+
+      <div class="header-right">
+        <span class="demo-chip">モック体験中</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- メインコンテンツ（余白たっぷりの中央コンテナ） -->
+  <main class="page-container" id="mainContainer"></main>
+
+  <!-- 企業側：ヒアリング依頼送信モーダル -->
+  <div class="modal-backdrop hidden" id="hearingModal" role="dialog" aria-modal="true" aria-labelledby="hearingModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="hearingModalTitle">医療現場へのヒアリング依頼を送る</h2>
+          <p class="modal-sub" id="hearingModalNeedTitle"></p>
+        </div>
+        <button class="modal-close" data-close-modal="hearingModal" aria-label="閉じる">✕</button>
+      </div>
+      <form id="hearingForm" class="modal-body">
+        <input type="hidden" id="hearingNeedId" />
+        <div class="form-group">
+          <label for="hearingCompanyName">貴社名・部署名 <span class="req">*</span></label>
+          <input type="text" id="hearingCompanyName" required value="株式会社サンプルテック 新規事業開発部" />
+        </div>
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label for="hearingDuration">希望ヒアリング形式</label>
+            <select id="hearingDuration">
+              <option value="オンライン 60分">オンライン 60分</option>
+              <option value="オンライン 45分">オンライン 45分</option>
+              <option value="オンライン 30分（初回カジュアル）">オンライン 30分（初回カジュアル）</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="hearingFee">現場スタッフへの謝礼（目安）</label>
+            <select id="hearingFee">
+              <option value="15000">¥15,000（標準60分）</option>
+              <option value="20000">¥20,000（専門評価・詳細ヒアリング）</option>
+              <option value="10000">¥10,000（30分カジュアル面談）</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="hearingMessage">聞いてみたいこと・自社技術の簡単な紹介 <span class="req">*</span></label>
+          <textarea id="hearingMessage" rows="3" required placeholder="例：弊社ではスマホ撮影で室内を自動計測できる技術を保有しており、実際の家屋調査フローや必要な項目をぜひお伺いしたいです。"></textarea>
+        </div>
+        <div class="info-callout">
+          送信すると、医療現場側の「受信箱」に即座に届きます。上部スイッチで<strong>「🏥 医療・リハ現場の方」</strong>へ切り替えると、届いたオファーを承諾して謝礼が確定する流れを体験できます。
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close-modal="hearingModal">キャンセル</button>
+          <button type="submit" class="btn btn-teal">ヒアリング依頼を送信する</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 転用可能性スコア詳細モーダル（必要なときだけ見る設計） -->
+  <div class="modal-backdrop hidden" id="scoreModal" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="scoreModalTitle">マッチ度・転用可能性（独自基準）の内訳</h2>
+          <p class="modal-sub" id="scoreModalSub"></p>
+        </div>
+        <button class="modal-close" data-close-modal="scoreModal" aria-label="閉じる">✕</button>
+      </div>
+      <div class="modal-body" id="scoreModalBody"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" data-close-modal="scoreModal">閉じる</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- トースト通知 -->
+  <div class="toast-container" id="toastContainer" aria-live="polite"></div>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
