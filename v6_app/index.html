@@ -4,41 +4,37 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="robots" content="noindex, nofollow" />
-  <title>Clinical Context — 医療現場の構造化データ・専門職共創プラットフォーム</title>
+  <title>Clinical Context OS — 医療・生活現場の構造化知見プラットフォーム</title>
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <!-- アプリケーション上部ナビゲーション -->
+  <!-- 上部アプリケーションナビゲーション（2機能切替） -->
   <header class="app-header">
     <div class="header-inner">
       <div class="brand">
         <span class="brand-mark" aria-hidden="true">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5">
-            <rect x="3" y="3" width="8" height="8" rx="1"></rect>
-            <rect x="13" y="3" width="8" height="8" rx="1"></rect>
-            <rect x="3" y="13" width="8" height="8" rx="1"></rect>
-            <path d="M13 17h8M17 13v8"></path>
+            <rect x="3" y="3" width="7.5" height="7.5" rx="1"></rect>
+            <rect x="13.5" y="3" width="7.5" height="7.5" rx="1"></rect>
+            <rect x="3" y="13.5" width="7.5" height="7.5" rx="1"></rect>
+            <rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1"></rect>
           </svg>
         </span>
-        <span class="brand-name">Clinical Context</span>
+        <span class="brand-name">Clinical Context OS</span>
         <span class="brand-env">Workspace</span>
       </div>
 
       <nav class="primary-nav" role="tablist" aria-label="メインナビゲーション">
-        <button type="button" class="nav-tab active" data-tab="issues" role="tab" aria-selected="true">
-          現場課題を探す
+        <button type="button" class="nav-tab active" data-tab="map" role="tab" aria-selected="true">
+          現場課題マップ
         </button>
-        <button type="button" class="nav-tab" data-tab="consultations" role="tab" aria-selected="false">
-          自社テーマを相談する
-        </button>
-        <button type="button" class="nav-tab" data-tab="specialists" role="tab" aria-selected="false">
-          専門職を探す
+        <button type="button" class="nav-tab" data-tab="verify" role="tab" aria-selected="false">
+          自社テーマを検証する
         </button>
       </nav>
 
       <div class="header-account">
         <span class="account-org">株式会社サンプル・ヘルスケア</span>
-        <span class="account-badge" id="sentCountBadge">送信済 0</span>
       </div>
     </div>
   </header>
@@ -46,13 +42,14 @@
   <!-- メインコンテンツ -->
   <main class="app-main" id="appMain"></main>
 
-  <!-- 課題詳細サイドドロワー -->
+  <!-- 構造化データ詳細サイドドロワー -->
   <div class="drawer-backdrop hidden" id="issueDrawerBackdrop" aria-hidden="true">
     <aside class="drawer-panel" id="issueDrawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
       <div class="drawer-header">
         <div>
-          <div class="drawer-meta" id="drawerMeta"></div>
+          <div class="drawer-coord" id="drawerCoord"></div>
           <h2 class="drawer-title" id="drawerTitle"></h2>
+          <div class="drawer-roles" id="drawerRoles"></div>
         </div>
         <button type="button" class="icon-btn" id="btnCloseDrawer" aria-label="閉じる">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5">
@@ -66,16 +63,16 @@
     </aside>
   </div>
 
-  <!-- 専門職へのリクエスト送信モーダル -->
-  <div class="modal-backdrop hidden" id="requestModal" role="dialog" aria-modal="true" aria-labelledby="requestModalTitle">
+  <!-- 深掘りヒアリング／WS 依頼確認モーダル -->
+  <div class="modal-backdrop hidden" id="deepDiveModal" role="dialog" aria-modal="true" aria-labelledby="deepDiveModalTitle">
     <div class="modal-card">
       <div class="modal-header">
         <div>
-          <p class="modal-kicker" id="requestModalKicker"></p>
-          <h2 class="modal-title" id="requestModalTitle"></h2>
-          <p class="modal-sub" id="requestModalSub"></p>
+          <p class="modal-kicker" id="deepDiveKicker"></p>
+          <h2 class="modal-title" id="deepDiveModalTitle">深掘りヒアリング／WSの依頼確認</h2>
+          <p class="modal-sub" id="deepDiveSub"></p>
         </div>
-        <button type="button" class="icon-btn" data-close-modal="requestModal" aria-label="閉じる">
+        <button type="button" class="icon-btn" data-close-modal="deepDiveModal" aria-label="閉じる">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5">
             <line x1="18" y1="6" x2="6" y2="18"></line>
             <line x1="6" y1="6" x2="18" y2="18"></line>
@@ -83,27 +80,90 @@
         </button>
       </div>
 
-      <form id="requestForm" class="modal-body">
-        <input type="hidden" id="reqTargetSpecialistId" />
-        <input type="hidden" id="reqContextTitle" />
+      <form id="deepDiveForm" class="modal-body">
+        <input type="hidden" id="deepDiveIssueId" />
 
         <div class="form-group">
-          <label for="reqEngagementType">希望する関わり方</label>
-          <select id="reqEngagementType">
-            <option value="スポットヒアリング（オンライン60分）">スポットヒアリング（オンライン60分）</option>
-            <option value="仕様・運用レビュー（オンライン60分）">仕様・運用レビュー（オンライン60分）</option>
-            <option value="週1の短期プロジェクト参画（1〜2ヶ月）">週1の短期プロジェクト参画（1〜2ヶ月）</option>
+          <label for="deepDiveFormat">依頼形式</label>
+          <select id="deepDiveFormat">
+            <option value="深掘りヒアリング（事務局同席・論点翻訳つき）">深掘りヒアリング（事務局同席・論点翻訳つき）</option>
+            <option value="テーマ別 構造化ワークショップ（複数職種）">テーマ別 構造化ワークショップ（複数職種）</option>
           </select>
         </div>
 
         <div class="form-group">
-          <label for="reqMessage">相談・確認したい内容 <span class="req">*</span></label>
-          <textarea id="reqMessage" rows="4" required placeholder="確認したい現場の文脈、制約条件、自社検討テーマの概要などを記入してください。"></textarea>
+          <label for="deepDiveMemo">特に確認したい前提・自社検討中の論点 <span class="req">*</span></label>
+          <textarea id="deepDiveMemo" rows="4" required placeholder="対象施設・利用者の条件や、自社仮説と照合したい制約・現場の折り合いポイントを記入してください。"></textarea>
         </div>
 
         <div class="modal-footer">
-          <button type="button" class="btn btn-secondary" data-close-modal="requestModal">キャンセル</button>
-          <button type="submit" class="btn btn-primary">リクエストを送信</button>
+          <button type="button" class="btn btn-secondary" data-close-modal="deepDiveModal">キャンセル</button>
+          <button type="submit" class="btn btn-teal">依頼を送信する</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 新規テーマ相談モーダル -->
+  <div class="modal-backdrop hidden" id="newThemeModal" role="dialog" aria-modal="true" aria-labelledby="newThemeModalTitle">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <div>
+          <p class="modal-kicker">VERIFICATION REQUEST</p>
+          <h2 class="modal-title" id="newThemeModalTitle">新規テーマを相談する</h2>
+          <p class="modal-sub">事務局・専門職が論点を翻訳したうえで現場検証を実施し、構造化レポートとして還元します。</p>
+        </div>
+        <button type="button" class="icon-btn" data-close-modal="newThemeModal" aria-label="閉じる">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+
+      <form id="newThemeForm" class="modal-body">
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label for="ntType">テーマ種別 <span class="req">*</span></label>
+            <select id="ntType" required>
+              <option value="用途探索">用途探索</option>
+              <option value="仕様・運用レビュー">仕様・運用レビュー</option>
+              <option value="生活現場の解像度確認">生活現場の解像度確認</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="ntDomain">対象領域 <span class="req">*</span></label>
+            <select id="ntDomain" required>
+              <option value="b2b">業務課題（BtoB）</option>
+              <option value="b2c">生活課題（BtoC・保険外）</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="ntCategory">関連するOS分類カテゴリー <span class="req">*</span></label>
+          <select id="ntCategory" required>
+            <option value="selfcare">セルフケア（入浴・排泄・食事）</option>
+            <option value="mobility">移動・住環境</option>
+            <option value="family">家庭生活・介助負担</option>
+            <option value="work">就労・社会参加</option>
+            <option value="hospital_ops">院内運用・他職種連携</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="ntTitle">検証テーマ名 <span class="req">*</span></label>
+          <input type="text" id="ntTitle" required placeholder="例：在宅向け服薬支援デバイスの高齢者・家族受容性レビュー" />
+        </div>
+
+        <div class="form-group">
+          <label for="ntContent">相談内容（技術シーズ・想定仕様・確認したい現場仮説） <span class="req">*</span></label>
+          <textarea id="ntContent" rows="4" required placeholder="想定している利用者・業務場面、仕様上の前提、懸念している定着障壁などを記入してください。"></textarea>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close-modal="newThemeModal">キャンセル</button>
+          <button type="submit" class="btn btn-primary">テーマを登録する</button>
         </div>
       </form>
     </div>

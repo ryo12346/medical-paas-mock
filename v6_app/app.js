@@ -1,44 +1,33 @@
 /**
- * Clinical Context (v6_app)
- * 3つのコア機能（現場課題を探す / 自社テーマを相談する / 専門職を探す）の画面描画と状態管理
+ * Clinical Context OS (v6_app)
+ * 画面1：現場課題マップ（OS全体盤面 ＋ 課題カード ＋ 3層構造サイドドロワー）
+ * 画面2：自社テーマを検証する（左リスト ＋ 3段階ステータスバー ＋ 構造化レポート）
  */
 
 (function () {
   'use strict';
 
   const state = {
-    activeTab: 'issues',          // 'issues' | 'consultations' | 'specialists'
-    issueDomainFilter: 'all',     // 'all' | 'workflow' | 'living'
-    issueSearch: '',
-    activeDrawerIssueId: null,
-    specialistFilter: 'all',      // 'all' | '週1の短期プロジェクト参画可'
-    sentRequestsCount: 0,
+    activeTab: 'map',           // 'map' | 'verify'
+    filterDomain: 'all',        // 'all' | 'b2b' | 'b2c'
+    filterCategory: 'all',      // 'all' | 'selfcare' | 'mobility' | 'family' | 'work' | 'hospital_ops'
+    activeIssueId: null,
+    activeThemeId: 'vt-01',
 
-    issues: JSON.parse(JSON.stringify(window.ISSUES_DATA)),
-    consultations: JSON.parse(JSON.stringify(window.CONSULTATIONS_DATA)),
-    specialists: JSON.parse(JSON.stringify(window.SPECIALISTS_DATA)),
-
-    // 新規相談フォームの状態
-    consultDraft: {
-      type: '仕様・運用レビュー',
-      title: '',
-      summary: '',
-      targetRoles: new Set(['作業療法士', '病棟看護師'])
-    }
+    issues: JSON.parse(JSON.stringify(window.OS_ISSUES)),
+    themes: JSON.parse(JSON.stringify(window.VERIFICATION_THEMES))
   };
-
-  let isComposing = false;
-
-  const ICON_SEARCH = `
-    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-      <circle cx="11" cy="11" r="7"></circle>
-      <line x1="16.65" y1="16.65" x2="21" y2="21"></line>
-    </svg>`;
 
   const ICON_ARROW = `
     <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
       <line x1="5" y1="12" x2="19" y2="12"></line>
       <polyline points="12 5 19 12 12 19"></polyline>
+    </svg>`;
+
+  const ICON_PLUS = `
+    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+      <line x1="12" y1="5" x2="12" y2="19"></line>
+      <line x1="5" y1="12" x2="19" y2="12"></line>
     </svg>`;
 
   function esc(str) {
@@ -50,12 +39,12 @@
       .replace(/'/g, '&#39;');
   }
 
-  function getSpecialist(id) {
-    return state.specialists.find((s) => s.id === id) || state.specialists[0];
+  function getDomainObj(id) {
+    return window.OS_DOMAINS.find((d) => d.id === id) || window.OS_DOMAINS[0];
   }
 
-  function getIssue(id) {
-    return state.issues.find((i) => i.id === id);
+  function getCategoryObj(id) {
+    return window.OS_CATEGORIES.find((c) => c.id === id) || window.OS_CATEGORIES[0];
   }
 
   function showToast(msg) {
@@ -68,7 +57,7 @@
       el.style.opacity = '0';
       el.style.transition = 'opacity 0.25s ease';
       setTimeout(() => el.remove(), 260);
-    }, 3000);
+    }, 3200);
   }
 
   function openModal(id) {
@@ -82,166 +71,206 @@
   }
 
   // =========================================================================
-  // 画面1：現場課題を探す（構造化データ閲覧・詳細サイドドロワー）
+  // 画面1：現場課題マップ（OS全体マップ ＋ 課題カード一覧）
   // =========================================================================
-  function renderIssuesTab() {
-    const kw = state.issueSearch.trim().toLowerCase();
-    const list = state.issues.filter((iss) => {
-      if (state.issueDomainFilter !== 'all' && iss.domain !== state.issueDomainFilter) return false;
-      if (!kw) return true;
-      const hay = [
-        iss.title,
-        iss.domainLabel,
-        iss.sceneTag,
-        iss.roles.join(' '),
-        iss.bottleneckSummary,
-        iss.constraints.join(' '),
-        iss.qualitativeAdjustment.join(' ')
-      ]
-        .join(' ')
-        .toLowerCase();
-      return hay.includes(kw);
+  function renderMapTab() {
+    const filtered = state.issues.filter((iss) => {
+      if (state.filterDomain !== 'all' && iss.domain !== state.filterDomain) return false;
+      if (state.filterCategory !== 'all' && iss.category !== state.filterCategory) return false;
+      return true;
     });
+
+    const hasActiveFilter = state.filterDomain !== 'all' || state.filterCategory !== 'all';
+
+    // OS全体マップ（2軸 × 5カテゴリー）HTML生成
+    const colHeadersHtml = window.OS_CATEGORIES.map((cat) => {
+      const cnt = state.issues.filter((i) => i.category === cat.id).length;
+      const active = state.filterDomain === 'all' && state.filterCategory === cat.id;
+      return `
+        <button type="button" class="os-col-head ${active ? 'active' : ''}" data-map-col="${esc(cat.id)}">
+          <span class="os-col-name">${esc(cat.name)}</span>
+          <span class="os-col-count">蓄積 ${cnt}件</span>
+        </button>`;
+    }).join('');
+
+    const rowsHtml = window.OS_DOMAINS.map((dom) => {
+      const rowActive = state.filterDomain === dom.id && state.filterCategory === 'all';
+      const rowHead = `
+        <button type="button" class="os-row-head ${rowActive ? 'active' : ''}" data-map-row="${esc(dom.id)}">
+          <span class="os-row-kicker">${dom.id === 'b2b' ? 'BtoB' : 'BtoC・保険外'}</span>
+          <span class="os-row-title">${esc(dom.fullLabel)}</span>
+        </button>`;
+
+      const cells = window.OS_CATEGORIES.map((cat) => {
+        const cellItems = state.issues.filter((i) => i.domain === dom.id && i.category === cat.id);
+        const cnt = cellItems.length;
+        const active = state.filterDomain === dom.id && state.filterCategory === cat.id;
+        const sampleText = cnt > 0 ? cellItems[0].roles.slice(0, 2).join('・') : '未蓄積領域';
+
+        return `
+          <button type="button"
+                  class="os-cell domain-${esc(dom.id)} ${cnt > 0 ? 'has-data' : 'is-empty'} ${active ? 'active' : ''}"
+                  data-map-cell="${esc(dom.id)}|${esc(cat.id)}">
+            <div class="os-cell-top">
+              <span class="os-cell-badge">${cnt}件</span>
+              ${cnt > 0 ? `<span style="font-size:10.5px;color:#6B7280;">構造化済</span>` : ''}
+            </div>
+            <div class="os-cell-label">${esc(sampleText)}</div>
+          </button>`;
+      }).join('');
+
+      return rowHead + cells;
+    }).join('');
 
     return `
       <div class="view-header">
         <div>
-          <h1 class="view-title">現場課題を探す</h1>
-          <p class="view-desc">医療・介護現場の制約条件と、定型スペックでは拾えない個別調整の質的データを構造化して閲覧できます。</p>
+          <h1 class="view-title">現場課題マップ</h1>
+          <p class="view-desc">OTの生活・活動分類体系（OS）上に蓄積された医療・生活現場の構造化データを閲覧できます。</p>
         </div>
-        <span class="tag tag-neutral">公開データ ${list.length}件</span>
+        <span class="tag tag-neutral">構造化知見 ${state.issues.length}件</span>
       </div>
 
-      <div class="toolbar">
-        <div class="filter-pills" role="group" aria-label="対象領域フィルター">
-          ${window.ISSUE_DOMAINS.map(
-            (d) => `
-            <button type="button" class="filter-pill ${state.issueDomainFilter === d.id ? 'active' : ''}" data-issue-domain="${esc(d.id)}">
-              ${esc(d.label)}
-            </button>`
-          ).join('')}
+      <!-- ① OS全体マップ（ブロック盤面） -->
+      <section class="os-map-section" aria-label="OS全体マップ">
+        <div class="os-map-header">
+          <div>
+            <h2 class="os-map-title">OS全体マップ（対象領域 × 5分類カテゴリー）</h2>
+            <p class="os-map-sub">各ブロックをクリックすると、下の課題一覧がその座標で絞り込まれます。</p>
+          </div>
+          ${
+            hasActiveFilter
+              ? '<button type="button" class="btn btn-secondary btn-sm" id="btnResetMapFilter">絞り込みを解除（全件表示）</button>'
+              : ''
+          }
         </div>
 
-        <div class="search-box">
-          ${ICON_SEARCH}
-          <input type="text" id="issueSearchInput" value="${esc(state.issueSearch)}" placeholder="キーワード・職種で検索" />
+        <div class="os-matrix-scroll">
+          <div class="os-matrix">
+            <div class="os-corner">対象領域 ／ OS分類</div>
+            ${colHeadersHtml}
+            ${rowsHtml}
+          </div>
+        </div>
+      </section>
+
+      <!-- ② フィルター＆課題カード一覧 -->
+      <div class="filter-bar">
+        <div class="filter-group" role="group" aria-label="対象領域フィルター">
+          <button type="button" class="filter-pill ${state.filterDomain === 'all' ? 'active' : ''}" data-filter-domain="all">すべて</button>
+          <button type="button" class="filter-pill ${state.filterDomain === 'b2b' ? 'active' : ''}" data-filter-domain="b2b">業務課題 BtoB</button>
+          <button type="button" class="filter-pill ${state.filterDomain === 'b2c' ? 'active' : ''}" data-filter-domain="b2c">生活課題 BtoC・保険外</button>
+        </div>
+
+        <div class="filter-group">
+          <label for="catSelect" style="font-size:12px;color:#6B7280;font-weight:600;">OS分類：</label>
+          <select id="catSelect" class="filter-select">
+            <option value="all" ${state.filterCategory === 'all' ? 'selected' : ''}>すべてのカテゴリー</option>
+            ${window.OS_CATEGORIES.map(
+              (c) => `<option value="${esc(c.id)}" ${state.filterCategory === c.id ? 'selected' : ''}>${esc(c.name)}</option>`
+            ).join('')}
+          </select>
+          <span style="font-size:12.5px;color:#6B7280;margin-left:6px;">表示 <strong style="color:#1B2A4A;">${filtered.length}件</strong></span>
         </div>
       </div>
 
       <section class="issues-grid">
         ${
-          list.length
-            ? list
+          filtered.length
+            ? filtered
                 .map((iss) => {
-                  const author = getSpecialist(iss.authorId);
-                  const domainClass = iss.domain === 'workflow' ? 'tag-navy' : 'tag-teal';
+                  const dom = getDomainObj(iss.domain);
+                  const cat = getCategoryObj(iss.category);
                   return `
                     <article class="issue-card" data-open-drawer="${esc(iss.id)}">
-                      <div class="issue-card-top">
-                        <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                          <span class="tag ${domainClass}">${esc(iss.domainLabel)}</span>
-                          <span class="tag tag-neutral">${esc(iss.sceneTag)}</span>
-                        </div>
-                        <span class="issue-date">${esc(iss.updatedAt)}</span>
+                      <div class="issue-card-tags">
+                        <span class="tag ${iss.domain === 'b2b' ? 'tag-navy' : 'tag-teal'}">${esc(dom.label)}</span>
+                        <span class="tag tag-neutral">${esc(cat.name)}</span>
                       </div>
 
-                      <h2 class="issue-title">${esc(iss.title)}</h2>
+                      <h3 class="issue-title">${esc(iss.title)}</h3>
 
                       <div class="issue-roles">
-                        <span style="font-size:11.5px;color:#6B7280;font-weight:600;">関わる職種：</span>
+                        <span>関わる職種：</span>
                         ${iss.roles.map((r) => `<span class="tag tag-neutral">${esc(r)}</span>`).join('')}
                       </div>
 
                       <p class="issue-summary">${esc(iss.bottleneckSummary)}</p>
 
                       <div class="issue-card-footer">
-                        <span>構造化担当：${esc(author.name)}（${esc(author.role)}）</span>
-                        <span class="text-link">構造化データを見る ${ICON_ARROW}</span>
+                        <span>更新 ${esc(iss.updatedAt)}</span>
+                        <span class="text-link">3層構造データを見る ${ICON_ARROW}</span>
                       </div>
-                    </article>
-                  `;
+                    </article>`;
                 })
                 .join('')
-            : '<div class="empty-box">該当する現場課題データが見つかりませんでした。</div>'
+            : '<div class="empty-box">このOS座標には現在公開中の構造化課題がありません。別のブロックを選ぶか、新規テーマ検証から調査を依頼できます。</div>'
         }
       </section>
     `;
   }
 
-  // 課題詳細サイドドロワーを開く
+  // ③ 構造化データ詳細サイドドロワー
   function openIssueDrawer(issueId) {
-    const iss = getIssue(issueId);
+    const iss = state.issues.find((i) => i.id === issueId);
     if (!iss) return;
-    state.activeDrawerIssueId = iss.id;
-    const author = getSpecialist(iss.authorId);
-    const domainClass = iss.domain === 'workflow' ? 'tag-navy' : 'tag-teal';
+    state.activeIssueId = iss.id;
+    const dom = getDomainObj(iss.domain);
+    const cat = getCategoryObj(iss.category);
 
-    document.getElementById('drawerMeta').innerHTML = `
-      <span class="tag ${domainClass}">${esc(iss.domainLabel)}</span>
-      <span class="tag tag-neutral">${esc(iss.sceneTag)}</span>
-      ${iss.roles.map((r) => `<span class="tag tag-neutral">${esc(r)}</span>`).join('')}
+    document.getElementById('drawerCoord').innerHTML = `
+      <span style="font-size:11px;font-weight:700;color:#6B7280;">OS分類座標：</span>
+      <span class="tag ${iss.domain === 'b2b' ? 'tag-navy' : 'tag-teal'}">${esc(dom.label)}</span>
+      <span class="coord-sep">×</span>
+      <span class="tag tag-neutral">${esc(cat.name)}</span>
     `;
     document.getElementById('drawerTitle').textContent = iss.title;
+    document.getElementById('drawerRoles').innerHTML = `
+      <span style="font-size:11.5px;color:#6B7280;font-weight:600;">関わる職種：</span>
+      ${iss.roles.map((r) => `<span class="tag tag-neutral">${esc(r)}</span>`).join('')}
+    `;
 
     document.getElementById('drawerBody').innerHTML = `
-      <section>
-        <span class="drawer-section-label">01 / BASIC CONTEXT</span>
-        <h3 class="drawer-section-heading">基本状況（対象・業務または生活の場面）</h3>
-        <dl class="context-dl">
-          <dt>対象</dt>
-          <dd>${esc(iss.basicContext.target)}</dd>
-          <dt>場面・流れ</dt>
-          <dd>${esc(iss.basicContext.situation)}</dd>
-        </dl>
-      </section>
-
-      <section>
-        <span class="drawer-section-label">02 / CONSTRAINTS</span>
-        <h3 class="drawer-section-heading">現場の制約条件（環境・ルール・周囲の負荷）</h3>
-        <ul class="structured-list">
-          ${iss.constraints.map((c) => `<li>${esc(c)}</li>`).join('')}
+      <section class="layer-card">
+        <span class="layer-kicker">LAYER 01</span>
+        <h3 class="layer-title">標準仕様と個別の文脈のズレ</h3>
+        <p class="layer-sub">診断名・寸法・マニュアルでは測れない本人の価値観、プライド、疲労の波、リテラシー差</p>
+        <ul class="layer-list">
+          ${iss.layers.contextGap.map((t) => `<li>${esc(t)}</li>`).join('')}
         </ul>
       </section>
 
-      <section>
-        <span class="drawer-section-label">03 / QUALITATIVE CONTEXT</span>
-        <h3 class="drawer-section-heading">個別調整の質的データ（本人の文脈・周囲との折り合い・専門職の工夫）</h3>
-        <div class="qualitative-box">
-          <ul class="structured-list">
-            ${iss.qualitativeAdjustment.map((q) => `<li>${esc(q)}</li>`).join('')}
-          </ul>
-        </div>
+      <section class="layer-card">
+        <span class="layer-kicker">LAYER 02</span>
+        <h3 class="layer-title">周囲の制約（エコシステム）</h3>
+        <p class="layer-sub">介助する家族の体力、他職種の業務動線、院内ルール、職場環境</p>
+        <ul class="layer-list">
+          ${iss.layers.ecosystemConstraints.map((t) => `<li>${esc(t)}</li>`).join('')}
+        </ul>
       </section>
 
-      <section>
-        <span class="drawer-section-label">CONTRIBUTOR</span>
-        <div class="drawer-author-row">
-          <div>
-            <strong style="color:#1B2A4A;">${esc(author.name)}</strong>
-            <span style="color:#0F766E;font-weight:600;margin-left:6px;">${esc(author.role)}</span>
-            <div style="font-size:12px;color:#6B7280;margin-top:2px;">${esc(author.affiliation)}</div>
-          </div>
-          <button type="button" class="text-link" id="btnViewAuthorProfile">プロフィールを見る ${ICON_ARROW}</button>
-        </div>
+      <section class="layer-card layer-compromise">
+        <span class="layer-kicker">LAYER 03</span>
+        <h3 class="layer-title">専門職の折り合いロジック</h3>
+        <p class="layer-sub">理想解が通らない現場で、何を優先し何を捨てて現実解を作ったか</p>
+        <ul class="layer-list">
+          ${iss.layers.compromiseLogic.map((t) => `<li>${esc(t)}</li>`).join('')}
+        </ul>
       </section>
     `;
 
     document.getElementById('drawerFooter').innerHTML = `
-      <span style="font-size:12px;color:#6B7280;">投稿者：${esc(author.name)}（${esc(author.role)}）</span>
-      <button type="button" class="btn btn-teal" id="btnAskIssueAuthor">
-        この課題の投稿者（専門職）に詳細を聞く
+      <button type="button" class="btn btn-teal" id="btnOpenDeepDive">
+        この領域の深掘りヒアリング／WSを依頼する
       </button>
     `;
 
-    document.getElementById('btnViewAuthorProfile').addEventListener('click', () => {
-      closeIssueDrawer();
-      state.activeTab = 'specialists';
-      render();
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    });
-
-    document.getElementById('btnAskIssueAuthor').addEventListener('click', () => {
-      openRequestModal(author.id, `課題「${iss.title}」についての詳細確認`);
+    document.getElementById('btnOpenDeepDive').addEventListener('click', () => {
+      document.getElementById('deepDiveIssueId').value = iss.id;
+      document.getElementById('deepDiveKicker').textContent = `${dom.label} × ${cat.name}`;
+      document.getElementById('deepDiveSub').textContent = `対象課題：${iss.title}`;
+      document.getElementById('deepDiveMemo').value = '';
+      openModal('deepDiveModal');
     });
 
     const backdrop = document.getElementById('issueDrawerBackdrop');
@@ -250,251 +279,160 @@
   }
 
   function closeIssueDrawer() {
-    state.activeDrawerIssueId = null;
+    state.activeIssueId = null;
     const backdrop = document.getElementById('issueDrawerBackdrop');
     backdrop.classList.add('hidden');
     backdrop.setAttribute('aria-hidden', 'true');
   }
 
   // =========================================================================
-  // 画面2：自社テーマを相談する（新規相談フォーム ＋ 構造化フィードバック一覧）
+  // 画面2：自社テーマを検証する（フロー→ストック接続：第三者翻訳リクエスト）
   // =========================================================================
-  function renderConsultationsTab() {
-    const d = state.consultDraft;
+  function renderVerifyTab() {
+    const activeTheme = state.themes.find((t) => t.id === state.activeThemeId) || state.themes[0];
+    const dom = getDomainObj(activeTheme.domain);
+    const cat = getCategoryObj(activeTheme.category);
+
+    const steps = [
+      { num: 1, label: '1. 受付・論点翻訳' },
+      { num: 2, label: '2. 現場専門職ヒアリング' },
+      { num: 3, label: '3. 構造化レポート完了' }
+    ];
+
+    function stepStatusLabel(stepNum) {
+      if (stepNum < activeTheme.statusStep || (activeTheme.statusStep === 3 && stepNum === 3)) {
+        return '完了';
+      }
+      if (stepNum === activeTheme.statusStep) return '進行中';
+      return '予定';
+    }
+
+    function stepClass(stepNum) {
+      if (stepNum < activeTheme.statusStep || (activeTheme.statusStep === 3 && stepNum === 3)) {
+        return 'is-done';
+      }
+      if (stepNum === activeTheme.statusStep) return 'is-current';
+      return '';
+    }
+
+    function navStatusText(step) {
+      if (step === 3) return '構造化レポート完了';
+      if (step === 2) return '専門職ヒアリング中';
+      return '受付・論点翻訳中';
+    }
 
     return `
       <div class="view-header">
         <div>
-          <h1 class="view-title">自社テーマを相談する</h1>
-          <p class="view-desc">技術シーズ・試作品・導入予定の運用フローを登録し、現場専門職から構造化フィードバックを集められます。</p>
+          <h1 class="view-title">自社テーマを検証する</h1>
+          <p class="view-desc">技術シーズや開発中の仕様・運用案を事務局・専門職が論点翻訳し、構造化フィードバックとして還元します。</p>
         </div>
+        <button type="button" class="btn btn-primary" id="btnOpenNewTheme">
+          ${ICON_PLUS} 新規テーマを相談する
+        </button>
       </div>
 
-      <!-- 上部：新規相談を作成フォーム -->
-      <section class="consult-composer">
-        <div class="composer-head">
-          <h2 class="composer-title">新規相談を作成</h2>
-          <span style="font-size:12px;color:#6B7280;">対象職種を指定して公開すると、該当領域の専門職から構造化コメントが届きます</span>
-        </div>
+      <div class="verify-layout">
+        <!-- 左カラム：進行中の検証テーマ一覧 -->
+        <aside class="theme-sidebar" aria-label="進行中の検証テーマ一覧">
+          <div class="theme-list-label">進行中の検証テーマ（${state.themes.length}件）</div>
+          ${state.themes
+            .map((th) => {
+              const tDom = getDomainObj(th.domain);
+              const isAct = th.id === activeTheme.id;
+              return `
+                <button type="button" class="theme-nav-card ${isAct ? 'active' : ''}" data-select-theme="${esc(th.id)}">
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                    <span class="tag ${th.domain === 'b2b' ? 'tag-navy' : 'tag-teal'}">${esc(th.originType)}</span>
+                    <span class="tag tag-neutral">${esc(tDom.label)}</span>
+                  </div>
+                  <div class="theme-nav-title">${esc(th.title)}</div>
+                  <div class="theme-nav-meta">
+                    <span>${esc(navStatusText(th.statusStep))}</span>
+                    <span>${esc(th.createdAt)}</span>
+                  </div>
+                </button>`;
+            })
+            .join('')}
+        </aside>
 
-        <form id="consultForm">
-          <div class="composer-grid">
-            <div class="form-group" style="margin-bottom:0;">
-              <label>相談タイプ</label>
-              <div class="type-switch">
-                <button type="button" class="type-btn ${d.type === '用途探索' ? 'active' : ''}" data-consult-type="用途探索">
-                  用途探索
-                </button>
-                <button type="button" class="type-btn ${d.type === '仕様・運用レビュー' ? 'active' : ''}" data-consult-type="仕様・運用レビュー">
-                  仕様・運用レビュー
-                </button>
-              </div>
+        <!-- 右カラム：テーマ詳細＆構造化レポート -->
+        <section class="theme-detail-panel">
+          <div class="theme-detail-head">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <span class="tag ${activeTheme.domain === 'b2b' ? 'tag-navy' : 'tag-teal'}">${esc(activeTheme.originType)}</span>
+              <span class="tag tag-neutral">${esc(activeTheme.themeType)}</span>
+              <span class="tag tag-neutral">${esc(dom.label)} × ${esc(cat.shortName)}</span>
             </div>
-
-            <div class="form-group" style="margin-bottom:0;">
-              <label for="consultTitle">テーマタイトル <span class="req">*</span></label>
-              <input type="text" id="consultTitle" required value="${esc(d.title)}" placeholder="例：在宅向け服薬・体調記録端末の高齢者家族への運用レビュー" />
-            </div>
+            <h2 class="theme-detail-title">${esc(activeTheme.title)}</h2>
+            <p class="theme-detail-summary">${esc(activeTheme.summary)}</p>
           </div>
 
-          <div class="form-group">
-            <label>対象職種の指定（複数選択可）</label>
-            <div class="role-chip-group">
-              ${window.CONSULT_ROLES.map((r) => {
-                const active = d.targetRoles.has(r);
-                return `<button type="button" class="role-chip ${active ? 'active' : ''}" data-toggle-crole="${esc(r)}">${esc(r)}</button>`;
-              }).join('')}
-            </div>
-          </div>
-
-          <div class="form-group">
-            <label for="consultSummary">相談内容（技術概要・想定運用フロー・確認したい仮説） <span class="req">*</span></label>
-            <textarea id="consultSummary" rows="3" required placeholder="対象患者・利用者の想定、導入時の運用手順、現場で懸念しているポイントなどを入力してください。">${esc(d.summary)}</textarea>
-          </div>
-
-          <div style="display:flex;justify-content:flex-end;">
-            <button type="submit" class="btn btn-primary">相談テーマを登録する</button>
-          </div>
-        </form>
-      </section>
-
-      <!-- 下部：登録済みテーマに対する現場専門職からの構造化フィードバック一覧 -->
-      <div style="display:flex;align-items:baseline;justify-content:space-between;margin-bottom:14px;">
-        <h2 style="font-size:16px;font-weight:700;color:#1B2A4A;">登録済みテーマと現場フィードバック（${state.consultations.length}件）</h2>
-      </div>
-
-      <section class="consult-list">
-        ${state.consultations
-          .map(
-            (con) => `
-          <article class="consult-card">
-            <div class="consult-card-head">
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                  <span class="tag ${con.type === '用途探索' ? 'tag-teal' : 'tag-navy'}">${esc(con.type)}</span>
-                  ${con.targetRoles.map((r) => `<span class="tag tag-neutral">${esc(r)}</span>`).join('')}
-                </div>
-                <span class="issue-date">登録日 ${esc(con.createdAt)}</span>
-              </div>
-              <h3 class="consult-card-title">${esc(con.title)}</h3>
-              <p class="consult-card-summary">${esc(con.summary)}</p>
-            </div>
-
-            <div class="feedback-block">
-              <div class="feedback-block-label">
-                現場専門職からの構造化フィードバック（${con.feedbacks.length}件）
-              </div>
-              ${
-                con.feedbacks.length
-                  ? `
-                <div class="feedback-grid">
-                  ${con.feedbacks
-                    .map((fb) => {
-                      const sp = getSpecialist(fb.specialistId);
-                      return `
-                        <div class="feedback-item">
-                          <div class="feedback-item-top">
-                            <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                              <span class="tag tag-teal">${esc(fb.role)}</span>
-                              <span class="tag tag-neutral">${esc(fb.area)}</span>
-                            </div>
-                            <span style="font-size:11px;color:#6B7280;">観点：${esc(fb.perspective)}</span>
-                          </div>
-                          <h4 class="feedback-headline">${esc(fb.headline)}</h4>
-                          <p class="feedback-body">${esc(fb.body)}</p>
-                          <div class="feedback-footer">
-                            <span>${esc(sp.name)}（${esc(sp.years)}）</span>
-                            <button type="button" class="text-link" style="font-size:12px;"
-                                    data-req-specialist="${esc(sp.id)}"
-                                    data-req-context="「${esc(con.title)}」のフィードバック詳細確認">
-                              この専門職へ質問する ${ICON_ARROW}
-                            </button>
-                          </div>
-                        </div>`;
-                    })
-                    .join('')}
+          <!-- 3段階 進行ステータスバー -->
+          <div>
+            <div class="report-heading">第三者翻訳・検証プロセス</div>
+            <div class="status-stepper">
+              ${steps
+                .map(
+                  (st) => `
+                <div class="step-node ${stepClass(st.num)}">
+                  <span class="step-node-state">${stepStatusLabel(st.num)}</span>
+                  <div class="step-node-label">${esc(st.label)}</div>
                 </div>`
-                  : '<p style="font-size:13px;color:#6B7280;">対象職種の専門職へ配信されました。構造化フィードバックの到着をお待ちください。</p>'
-              }
+                )
+                .join('')}
             </div>
-          </article>`
-          )
-          .join('')}
-      </section>
-    `;
-  }
+          </div>
 
-  // =========================================================================
-  // 画面3：専門職を探す（言語化実績ベースのマッチング）
-  // =========================================================================
-  function renderSpecialistsTab() {
-    const list = state.specialists.filter((sp) => {
-      if (state.specialistFilter === 'all') return true;
-      return sp.engagements.includes(state.specialistFilter);
-    });
+          <!-- 事務局による論点翻訳メモ -->
+          <div class="translation-box">
+            ${esc(activeTheme.translationNote)}
+          </div>
 
-    return `
-      <div class="view-header">
-        <div>
-          <h1 class="view-title">専門職を探す</h1>
-          <p class="view-desc">現場課題の言語化・構造化実績をもとに、対象領域に精通した医療専門職へ直接相談・参画をリクエストできます。</p>
-        </div>
-        <span class="tag tag-neutral">登録専門職 ${list.length}名</span>
-      </div>
-
-      <div class="toolbar">
-        <div class="filter-pills" role="group" aria-label="関わり方フィルター">
-          <button type="button" class="filter-pill ${state.specialistFilter === 'all' ? 'active' : ''}" data-sp-filter="all">
-            すべて表示
-          </button>
-          <button type="button" class="filter-pill ${state.specialistFilter === '週1の短期プロジェクト参画可' ? 'active' : ''}" data-sp-filter="週1の短期プロジェクト参画可">
-            週1の短期プロジェクト参画可
-          </button>
-        </div>
-      </div>
-
-      <section class="specialists-grid">
-        ${list
-          .map((sp) => {
-            const authoredIssues = sp.issueIds.map((id) => getIssue(id)).filter(Boolean);
-            return `
-              <article class="specialist-card">
-                <div class="sp-header">
-                  <div>
-                    <div class="sp-name-row">
-                      <h2 class="sp-name">${esc(sp.name)}</h2>
-                      <span class="sp-role">${esc(sp.role)}</span>
-                      <span class="tag tag-neutral">${esc(sp.years)}</span>
+          <!-- 構造化フィードバックカード一覧 -->
+          <div>
+            <div class="report-heading">
+              構造化フィードバック（${activeTheme.feedbacks.length}件）
+            </div>
+            ${
+              activeTheme.feedbacks.length
+                ? `
+              <div class="vfb-list">
+                ${activeTheme.feedbacks
+                  .map(
+                    (fb) => `
+                  <article class="vfb-card">
+                    <div class="vfb-card-head">
+                      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                        <span class="tag tag-navy">${esc(fb.role)}</span>
+                        <span class="tag tag-neutral">${esc(fb.area)}</span>
+                      </div>
+                      <span style="font-size:11.5px;color:#6B7280;">構造化レポート</span>
                     </div>
-                    <p class="sp-aff">${esc(sp.affiliation)}</p>
-                  </div>
-                </div>
-
-                <div style="display:flex;flex-wrap:wrap;gap:6px;">
-                  ${sp.areas.map((a) => `<span class="tag tag-navy">${esc(a)}</span>`).join('')}
-                </div>
-
-                <p class="sp-bio">${esc(sp.bio)}</p>
-
-                <!-- 過去の言語化実績（課題ドロワーへ直リンク） -->
-                <div class="sp-records">
-                  <div class="sp-records-label">過去の言語化実績（構造化レポート ${authoredIssues.length}件 ／ レビュー ${sp.feedbackCount}件）</div>
-                  <div class="sp-record-links">
-                    ${authoredIssues
-                      .map(
-                        (iss) => `
-                      <button type="button" class="text-link" data-jump-issue="${esc(iss.id)}">
-                        ${esc(iss.title)} ${ICON_ARROW}
-                      </button>`
-                      )
-                      .join('')}
-                  </div>
-                </div>
-
-                <!-- 対応可能な関わり方タグ -->
-                <div class="sp-engagements">
-                  ${sp.engagements.map((eng) => `<span class="tag tag-teal">${esc(eng)}</span>`).join('')}
-                </div>
-
-                <div class="sp-footer">
-                  <span style="font-size:12px;color:#6B7280;">領域：${esc(sp.areas.join(' / '))}</span>
-                  <button type="button" class="btn btn-primary btn-sm"
-                          data-req-specialist="${esc(sp.id)}"
-                          data-req-context="${esc(sp.role)}（${esc(sp.areas.join('・'))}）への相談・参画リクエスト">
-                    相談・参画をリクエスト
-                  </button>
-                </div>
-              </article>
-            `;
-          })
-          .join('')}
-      </section>
+                    <div class="vfb-grid">
+                      <div class="vfb-col">
+                        <div class="vfb-col-label">現場動線・制約とのズレ</div>
+                        <p class="vfb-col-text">${esc(fb.mismatch)}</p>
+                      </div>
+                      <div class="vfb-col">
+                        <div class="vfb-col-label">定着しない条件</div>
+                        <p class="vfb-col-text">${esc(fb.failureCondition)}</p>
+                      </div>
+                      <div class="vfb-col">
+                        <div class="vfb-col-label">仕様変更・代替案のヒント</div>
+                        <p class="vfb-col-text">${esc(fb.specHint)}</p>
+                      </div>
+                    </div>
+                  </article>`
+                  )
+                  .join('')}
+              </div>`
+                : '<div class="empty-box">現在、事務局にて現場専門職向けの論点翻訳を行っています。ヒアリング完了後、構造化フィードバックがここへ反映されます。</div>'
+            }
+          </div>
+        </section>
+      </div>
     `;
-  }
-
-  // =========================================================================
-  // リクエスト送信モーダル
-  // =========================================================================
-  function openRequestModal(specialistId, contextTitle) {
-    const sp = getSpecialist(specialistId);
-    if (!sp) return;
-
-    document.getElementById('reqTargetSpecialistId').value = sp.id;
-    document.getElementById('reqContextTitle').value = contextTitle;
-    document.getElementById('requestModalKicker').textContent = `${sp.role} ／ ${sp.affiliation}`;
-    document.getElementById('requestModalTitle').textContent = `${sp.name} さんへ相談・参画をリクエスト`;
-    document.getElementById('requestModalSub').textContent = contextTitle;
-
-    const selectEl = document.getElementById('reqEngagementType');
-    const canProject = sp.engagements.includes('週1の短期プロジェクト参画可');
-    selectEl.innerHTML = `
-      <option value="スポットヒアリング（オンライン60分）">スポットヒアリング（オンライン60分）</option>
-      <option value="仕様・運用レビュー（オンライン60分）">仕様・運用レビュー（オンライン60分）</option>
-      ${canProject ? '<option value="週1の短期プロジェクト参画（1〜2ヶ月）">週1の短期プロジェクト参画（1〜2ヶ月）</option>' : ''}
-    `;
-
-    document.getElementById('reqMessage').value = '';
-    openModal('requestModal');
   }
 
   // =========================================================================
@@ -506,159 +444,109 @@
       btn.classList.toggle('active', active);
       btn.setAttribute('aria-selected', active ? 'true' : 'false');
     });
-    document.getElementById('sentCountBadge').textContent = `送信済 ${state.sentRequestsCount}`;
   }
 
   function render() {
     updateHeader();
     const main = document.getElementById('appMain');
-    if (state.activeTab === 'issues') {
-      main.innerHTML = renderIssuesTab();
-    } else if (state.activeTab === 'consultations') {
-      main.innerHTML = renderConsultationsTab();
-    } else {
-      main.innerHTML = renderSpecialistsTab();
-    }
+    main.innerHTML = state.activeTab === 'map' ? renderMapTab() : renderVerifyTab();
     bindEvents();
   }
 
   function bindEvents() {
     const main = document.getElementById('appMain');
 
-    // 画面1：対象領域フィルター
-    main.querySelectorAll('[data-issue-domain]').forEach((btn) => {
+    // OSマップ：セルクリックで「対象領域 × カテゴリー」絞り込み（再クリックで解除）
+    main.querySelectorAll('[data-map-cell]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        state.issueDomainFilter = btn.getAttribute('data-issue-domain');
-        render();
-      });
-    });
-
-    // 画面1：キーワード検索（日本語IME対応）
-    const searchEl = document.getElementById('issueSearchInput');
-    if (searchEl) {
-      searchEl.addEventListener('compositionstart', () => {
-        isComposing = true;
-      });
-      searchEl.addEventListener('compositionend', (e) => {
-        isComposing = false;
-        state.issueSearch = e.target.value;
-        const pos = e.target.selectionStart;
-        render();
-        const next = document.getElementById('issueSearchInput');
-        if (next) {
-          next.focus();
-          next.setSelectionRange(pos, pos);
-        }
-      });
-      searchEl.addEventListener('input', (e) => {
-        state.issueSearch = e.target.value;
-        if (isComposing) return;
-        const pos = e.target.selectionStart;
-        render();
-        const next = document.getElementById('issueSearchInput');
-        if (next) {
-          next.focus();
-          next.setSelectionRange(pos, pos);
-        }
-      });
-    }
-
-    // 画面1：課題カードクリック → サイドドロワー
-    main.querySelectorAll('[data-open-drawer]').forEach((el) => {
-      el.addEventListener('click', () => {
-        openIssueDrawer(el.getAttribute('data-open-drawer'));
-      });
-    });
-
-    // 画面2：相談タイプ切替
-    main.querySelectorAll('[data-consult-type]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        syncConsultDraft();
-        state.consultDraft.type = btn.getAttribute('data-consult-type');
-        render();
-      });
-    });
-
-    // 画面2：対象職種トグル
-    main.querySelectorAll('[data-toggle-crole]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        syncConsultDraft();
-        const r = btn.getAttribute('data-toggle-crole');
-        if (state.consultDraft.targetRoles.has(r)) {
-          if (state.consultDraft.targetRoles.size > 1) state.consultDraft.targetRoles.delete(r);
+        const [dom, cat] = btn.getAttribute('data-map-cell').split('|');
+        if (state.filterDomain === dom && state.filterCategory === cat) {
+          state.filterDomain = 'all';
+          state.filterCategory = 'all';
         } else {
-          state.consultDraft.targetRoles.add(r);
+          state.filterDomain = dom;
+          state.filterCategory = cat;
         }
         render();
       });
     });
 
-    // 画面2：新規相談登録
-    const consultForm = document.getElementById('consultForm');
-    if (consultForm) {
-      consultForm.addEventListener('submit', (e) => {
-        e.preventDefault();
-        syncConsultDraft();
-        const title = state.consultDraft.title.trim();
-        const summary = state.consultDraft.summary.trim();
-        if (!title || !summary) return;
-
-        state.consultations.unshift({
-          id: 'con-' + Date.now(),
-          type: state.consultDraft.type,
-          title,
-          targetRoles: Array.from(state.consultDraft.targetRoles),
-          createdAt: '2026.12.31',
-          summary,
-          feedbacks: []
-        });
-
-        state.consultDraft = {
-          type: '仕様・運用レビュー',
-          title: '',
-          summary: '',
-          targetRoles: new Set(['作業療法士', '病棟看護師'])
-        };
+    // OSマップ：列ヘッダークリック（カテゴリー絞り込み）
+    main.querySelectorAll('[data-map-col]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const cat = btn.getAttribute('data-map-col');
+        if (state.filterDomain === 'all' && state.filterCategory === cat) {
+          state.filterCategory = 'all';
+        } else {
+          state.filterDomain = 'all';
+          state.filterCategory = cat;
+        }
         render();
-        showToast('新規相談テーマを登録し、対象職種へ配信しました。');
+      });
+    });
+
+    // OSマップ：行ヘッダークリック（対象領域絞り込み）
+    main.querySelectorAll('[data-map-row]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const dom = btn.getAttribute('data-map-row');
+        if (state.filterDomain === dom && state.filterCategory === 'all') {
+          state.filterDomain = 'all';
+        } else {
+          state.filterDomain = dom;
+          state.filterCategory = 'all';
+        }
+        render();
+      });
+    });
+
+    const btnReset = document.getElementById('btnResetMapFilter');
+    if (btnReset) {
+      btnReset.addEventListener('click', () => {
+        state.filterDomain = 'all';
+        state.filterCategory = 'all';
+        render();
       });
     }
 
-    // 画面3：関わり方フィルター
-    main.querySelectorAll('[data-sp-filter]').forEach((btn) => {
+    // フィルターバー：対象領域
+    main.querySelectorAll('[data-filter-domain]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        state.specialistFilter = btn.getAttribute('data-sp-filter');
+        state.filterDomain = btn.getAttribute('data-filter-domain');
         render();
       });
     });
 
-    // 画面3：言語化実績リンク → 課題一覧へ移動＆ドロワー表示
-    main.querySelectorAll('[data-jump-issue]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const issueId = btn.getAttribute('data-jump-issue');
-        state.activeTab = 'issues';
-        state.issueDomainFilter = 'all';
+    // フィルターバー：OS分類セレクト
+    const catSel = document.getElementById('catSelect');
+    if (catSel) {
+      catSel.addEventListener('change', (e) => {
+        state.filterCategory = e.target.value;
         render();
-        openIssueDrawer(issueId);
+      });
+    }
+
+    // 課題カードクリック → サイドドロワー
+    main.querySelectorAll('[data-open-drawer]').forEach((card) => {
+      card.addEventListener('click', () => {
+        openIssueDrawer(card.getAttribute('data-open-drawer'));
       });
     });
 
-    // 共通：専門職へのリクエストボタン
-    main.querySelectorAll('[data-req-specialist]').forEach((btn) => {
+    // 画面2：テーマ選択
+    main.querySelectorAll('[data-select-theme]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        openRequestModal(
-          btn.getAttribute('data-req-specialist'),
-          btn.getAttribute('data-req-context') || '専門職への相談リクエスト'
-        );
+        state.activeThemeId = btn.getAttribute('data-select-theme');
+        render();
       });
     });
-  }
 
-  function syncConsultDraft() {
-    const t = document.getElementById('consultTitle');
-    const s = document.getElementById('consultSummary');
-    if (t) state.consultDraft.title = t.value;
-    if (s) state.consultDraft.summary = s.value;
+    // 画面2：+ 新規テーマを相談する
+    const btnNewTheme = document.getElementById('btnOpenNewTheme');
+    if (btnNewTheme) {
+      btnNewTheme.addEventListener('click', () => {
+        openModal('newThemeModal');
+      });
+    }
   }
 
   function init() {
@@ -687,17 +575,49 @@
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         closeIssueDrawer();
-        closeModal('requestModal');
+        closeModal('deepDiveModal');
+        closeModal('newThemeModal');
       }
     });
 
-    document.getElementById('requestForm').addEventListener('submit', (e) => {
+    // 深掘りヒアリング／WS 依頼フォーム送信
+    document.getElementById('deepDiveForm').addEventListener('submit', (e) => {
       e.preventDefault();
-      const sp = getSpecialist(document.getElementById('reqTargetSpecialistId').value);
-      state.sentRequestsCount += 1;
-      closeModal('requestModal');
-      updateHeader();
-      showToast(`${sp.name} さん（${sp.role}）へリクエストを送信しました。`);
+      closeModal('deepDiveModal');
+      showToast('深掘りヒアリング／WSの依頼を受け付けました。事務局にて論点整理を行います。');
+    });
+
+    // 新規テーマ相談フォーム送信
+    document.getElementById('newThemeForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const themeType = document.getElementById('ntType').value;
+      const domain = document.getElementById('ntDomain').value;
+      const category = document.getElementById('ntCategory').value;
+      const title = document.getElementById('ntTitle').value.trim();
+      const summary = document.getElementById('ntContent').value.trim();
+      if (!title || !summary) return;
+
+      const newId = 'vt-' + Date.now();
+      state.themes.unshift({
+        id: newId,
+        originType: themeType === '生活現場の解像度確認' ? 'ニーズ起点' : 'シーズ起点',
+        themeType,
+        domain,
+        category,
+        title,
+        createdAt: '2026.12.31',
+        statusStep: 1,
+        summary,
+        translationNote:
+          '【事務局による論点翻訳（受付済）】登録いただいた仕様・仮説をもとに、現場専門職への質問項目およびOS分類上の確認論点を構造化しています。',
+        feedbacks: []
+      });
+
+      state.activeThemeId = newId;
+      document.getElementById('newThemeForm').reset();
+      closeModal('newThemeModal');
+      render();
+      showToast('新規検証テーマを登録しました（ステータス：1. 受付・論点翻訳）。');
     });
 
     render();
