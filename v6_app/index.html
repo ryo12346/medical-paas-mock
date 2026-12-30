@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Clinical Context — 医療現場の構造化データ・専門職共創プラットフォーム</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- アプリケーション上部ナビゲーション -->
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5">
+            <rect x="3" y="3" width="8" height="8" rx="1"></rect>
+            <rect x="13" y="3" width="8" height="8" rx="1"></rect>
+            <rect x="3" y="13" width="8" height="8" rx="1"></rect>
+            <path d="M13 17h8M17 13v8"></path>
+          </svg>
+        </span>
+        <span class="brand-name">Clinical Context</span>
+        <span class="brand-env">Workspace</span>
+      </div>
+
+      <nav class="primary-nav" role="tablist" aria-label="メインナビゲーション">
+        <button type="button" class="nav-tab active" data-tab="issues" role="tab" aria-selected="true">
+          現場課題を探す
+        </button>
+        <button type="button" class="nav-tab" data-tab="consultations" role="tab" aria-selected="false">
+          自社テーマを相談する
+        </button>
+        <button type="button" class="nav-tab" data-tab="specialists" role="tab" aria-selected="false">
+          専門職を探す
+        </button>
+      </nav>
+
+      <div class="header-account">
+        <span class="account-org">株式会社サンプル・ヘルスケア</span>
+        <span class="account-badge" id="sentCountBadge">送信済 0</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- メインコンテンツ -->
+  <main class="app-main" id="appMain"></main>
+
+  <!-- 課題詳細サイドドロワー -->
+  <div class="drawer-backdrop hidden" id="issueDrawerBackdrop" aria-hidden="true">
+    <aside class="drawer-panel" id="issueDrawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
+      <div class="drawer-header">
+        <div>
+          <div class="drawer-meta" id="drawerMeta"></div>
+          <h2 class="drawer-title" id="drawerTitle"></h2>
+        </div>
+        <button type="button" class="icon-btn" id="btnCloseDrawer" aria-label="閉じる">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div class="drawer-body" id="drawerBody"></div>
+      <div class="drawer-footer" id="drawerFooter"></div>
+    </aside>
+  </div>
+
+  <!-- 専門職へのリクエスト送信モーダル -->
+  <div class="modal-backdrop hidden" id="requestModal" role="dialog" aria-modal="true" aria-labelledby="requestModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <p class="modal-kicker" id="requestModalKicker"></p>
+          <h2 class="modal-title" id="requestModalTitle"></h2>
+          <p class="modal-sub" id="requestModalSub"></p>
+        </div>
+        <button type="button" class="icon-btn" data-close-modal="requestModal" aria-label="閉じる">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+
+      <form id="requestForm" class="modal-body">
+        <input type="hidden" id="reqTargetSpecialistId" />
+        <input type="hidden" id="reqContextTitle" />
+
+        <div class="form-group">
+          <label for="reqEngagementType">希望する関わり方</label>
+          <select id="reqEngagementType">
+            <option value="スポットヒアリング（オンライン60分）">スポットヒアリング（オンライン60分）</option>
+            <option value="仕様・運用レビュー（オンライン60分）">仕様・運用レビュー（オンライン60分）</option>
+            <option value="週1の短期プロジェクト参画（1〜2ヶ月）">週1の短期プロジェクト参画（1〜2ヶ月）</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="reqMessage">相談・確認したい内容 <span class="req">*</span></label>
+          <textarea id="reqMessage" rows="4" required placeholder="確認したい現場の文脈、制約条件、自社検討テーマの概要などを記入してください。"></textarea>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close-modal="requestModal">キャンセル</button>
+          <button type="submit" class="btn btn-primary">リクエストを送信</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- トースト通知 -->
+  <div class="toast-container" id="toastContainer" aria-live="polite"></div>
+
+  <script src="./data.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
